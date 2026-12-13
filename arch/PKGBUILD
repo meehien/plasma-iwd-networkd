@@ -1,25 +1,33 @@
-# Arch Linux packages. On any Arch machine:
+# Arch Linux packages, built from the latest commit on main. On any Arch machine:
 #   curl -LO https://raw.githubusercontent.com/meehien/plasma-iwd-networkd/main/arch/PKGBUILD
 #   makepkg -si
-# This builds two packages:
-#   plasma-iwd-networkd            the tray applet (installs alongside NetworkManager)
-#   plasma-iwd-networkd-nm-compat  replaces plasma-nm: provides its desktop QML
-#                                  status API (org.kde.plasma.networkmanagement)
-#                                  from iwd + systemd-networkd
-pkgbase=plasma-iwd-networkd
-pkgname=(plasma-iwd-networkd plasma-iwd-networkd-nm-compat)
-pkgver=0.3.0
+# Run `makepkg -si` again in the same directory to update to the newest commit.
+#
+# Builds two packages:
+#   plasma-iwd-networkd-git            the tray applet (installs alongside NetworkManager)
+#   plasma-iwd-networkd-nm-compat-git  replaces plasma-nm: provides its desktop QML
+#                                      status API (org.kde.plasma.networkmanagement)
+#                                      from iwd + systemd-networkd
+pkgbase=plasma-iwd-networkd-git
+pkgname=(plasma-iwd-networkd-git plasma-iwd-networkd-nm-compat-git)
+pkgver=0.3.0.r0.g3b07224
 pkgrel=1
 pkgdesc="Plasma 6 system tray applet for iwd (Wi-Fi, incl. WPA-Enterprise/eduroam) and systemd-networkd"
 arch=(x86_64 aarch64)
 url="https://github.com/meehien/plasma-iwd-networkd"
 license=(GPL-2.0-or-later)
 makedepends=(git cmake extra-cmake-modules ninja qt6-base qt6-declarative libplasma kirigami ki18n kauth)
-source=("git+$url.git#tag=v$pkgver")
+source=("plasma-iwd-networkd::git+$url.git")
 sha256sums=('SKIP')
 
+pkgver() {
+    cd plasma-iwd-networkd
+    # e.g. 0.3.0.r4.g1a2b3c4: last tag, commits since, commit
+    git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
 build() {
-    cmake -B build -S "$pkgbase" -G Ninja \
+    cmake -B build -S plasma-iwd-networkd -G Ninja \
         -DCMAKE_INSTALL_PREFIX=/usr \
         -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_TESTING=OFF \
@@ -27,29 +35,32 @@ build() {
     cmake --build build
 }
 
-package_plasma-iwd-networkd() {
+package_plasma-iwd-networkd-git() {
     depends=(qt6-base qt6-declarative libplasma kirigami ki18n kauth polkit iwd systemd)
     optdepends=('polkit-kde-agent: password dialog for saving enterprise networks and renewing DHCP leases'
-                'plasma-iwd-networkd-nm-compat: replace plasma-nm (needed with plasma-meta or plasma-welcome)')
+                'plasma-iwd-networkd-nm-compat-git: replace plasma-nm (needed with plasma-meta or plasma-welcome)')
+    provides=("plasma-iwd-networkd=${pkgver%%.r*}")
+    conflicts=(plasma-iwd-networkd)
 
     DESTDIR="$pkgdir" cmake --install build
-    install -Dm644 "$pkgbase/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 plasma-iwd-networkd/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     # the compatibility module goes into its own package
+    rm -rf "$srcdir/nm-compat"
     mkdir -p "$srcdir/nm-compat/usr/lib/qt6/qml/org/kde/plasma"
     mv "$pkgdir/usr/lib/qt6/qml/org/kde/plasma/networkmanagement" "$srcdir/nm-compat/usr/lib/qt6/qml/org/kde/plasma/"
     rmdir -p --ignore-fail-on-non-empty "$pkgdir/usr/lib/qt6/qml/org/kde/plasma"
 }
 
-package_plasma-iwd-networkd-nm-compat() {
+package_plasma-iwd-networkd-nm-compat-git() {
     pkgdesc="plasma-nm replacement: NetworkStatus/ConnectionIcon QML API from iwd + systemd-networkd"
-    depends=("plasma-iwd-networkd=$pkgver" qt6-base qt6-declarative ki18n)
+    depends=("plasma-iwd-networkd-git=$pkgver" qt6-base qt6-declarative ki18n)
     # plasma-welcome and plasma-meta are satisfied: they use only NetworkStatus,
     # ConnectionIcon and Enums. The mobile and bigscreen shells need
     # NetworkManager's connection model, cellular and hotspot, which iwd and
     # networkd cannot provide, so they conflict instead.
-    provides=(plasma-nm)
-    conflicts=(plasma-nm plasma-mobile plasma-bigscreen)
+    provides=(plasma-nm "plasma-iwd-networkd-nm-compat=${pkgver%%.r*}")
+    conflicts=(plasma-nm plasma-iwd-networkd-nm-compat plasma-mobile plasma-bigscreen)
 
     cp -a "$srcdir/nm-compat/." "$pkgdir/"
-    install -Dm644 "$pkgbase/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 plasma-iwd-networkd/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
