@@ -16,19 +16,19 @@ routing and DNS (via systemd-resolved).
 
 ## Install
 
-**Arch Linux** (x86_64, aarch64). The PKGBUILD builds two packages:
+**Arch Linux** (x86_64, aarch64). The PKGBUILD always builds the latest commit on `main`. It is a `-git` package: run `makepkg -si` again in the same directory to update. It produces two packages:
 
 | Package | What | Install when |
 |---|---|---|
-| `plasma-iwd-networkd` | the tray applet, enterprise helper | always; it installs alongside NetworkManager |
-| `plasma-iwd-networkd-nm-compat` | **replaces plasma-nm** (`provides=plasma-nm`, see below) | once NetworkManager is gone |
+| `plasma-iwd-networkd-git` | the tray applet, enterprise helper | always; it installs alongside NetworkManager |
+| `plasma-iwd-networkd-nm-compat-git` | **replaces plasma-nm** (`provides=plasma-nm`, see below) | once NetworkManager is gone |
 
     curl -LO https://raw.githubusercontent.com/meehien/plasma-iwd-networkd/main/arch/PKGBUILD
     makepkg -si          # both packages; pacman offers to remove plasma-nm
 
 While still migrating (NetworkManager and plasma-nm still in use), install only the applet:
 
-    makepkg -s && sudo pacman -U plasma-iwd-networkd-0*.pkg.tar.zst
+    makepkg -s && sudo pacman -U plasma-iwd-networkd-git-0*.pkg.tar.zst
 
 **Other distributions:** you need Qt ≥ 6.6, KF6 (Kirigami, KI18n, KAuth), libplasma ≥ 6.0, extra-cmake-modules and polkit:
 
