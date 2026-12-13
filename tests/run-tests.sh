@@ -39,4 +39,10 @@ python -I "$HERE/mock_iwd.py" > /tmp/mock_iwd.log 2>&1 &
 sleep 2
 # the live-update test toggles dummy0 via sudo
 echo 'dev ALL=(root) NOPASSWD: /usr/bin/ip' > /etc/sudoers.d/dev-ip
+pkill -f "http_check_serve[r]" || true
+python -I "$HERE/http_check_server.py" 18080 > /tmp/http_check.log 2>&1 &
 su dev -c "cd '$BUILD' && QT_LOGGING_RULES='*.debug=false' ./bin/enterpriseprofiletest && QT_LOGGING_RULES='*.debug=false' ./bin/backendtest"
+# plasma-nm compatibility module (only when built with -DBUILD_NM_COMPAT=ON)
+if [ -x "$BUILD/bin/nmcompattest" ]; then
+    su dev -c "cd '$BUILD' && QML_IMPORT_PATH='$BUILD/bin' QT_LOGGING_RULES='*.debug=false' ./bin/nmcompattest"
+fi

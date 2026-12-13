@@ -36,9 +36,15 @@ QDBusConnection bus()
 }
 
 IwdManager::IwdManager(QObject *parent)
+    : IwdManager(true, parent)
+{
+}
+
+IwdManager::IwdManager(bool registerAgent, QObject *parent)
     : QObject(parent)
     , m_watcher(new QDBusServiceWatcher(Service, bus(), QDBusServiceWatcher::WatchForOwnerChange, this))
     , m_model(new NetworkModel(this))
+    , m_registerAgent(registerAgent)
 {
     registerDBusTypes();
 
@@ -132,6 +138,8 @@ void IwdManager::serviceDown()
 
 void IwdManager::registerAgent()
 {
+    if (!m_registerAgent)
+        return;
     call(QStringLiteral("/net/connman/iwd"), IfAgentManager, QStringLiteral("RegisterAgent"),
          {QVariant::fromValue(QDBusObjectPath(IwdAgent::objectPath()))}, [this](const QDBusMessage &reply) {
              // AlreadyExists: another applet instance in this process got there first.

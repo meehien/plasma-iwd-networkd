@@ -40,6 +40,8 @@ class IwdManager : public QObject
 
 public:
     explicit IwdManager(QObject *parent = nullptr);
+    // Read-only users (status indicators) must not register as iwd's agent.
+    IwdManager(bool registerAgent, QObject *parent);
 
     bool available() const { return m_available; }
     bool hasDevice() const { return !m_devicePath.isEmpty(); }
@@ -126,6 +128,7 @@ private:
     QString m_userCanceledPath;
     QString m_lastError;
     bool m_wasScanning = false;
+    bool m_registerAgent = true;
     QString m_provisioningPath;
     QString m_connectAfterSave; // connect once iwd has picked up the new profile
     QTimer m_saveTimeout;

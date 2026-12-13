@@ -16,15 +16,44 @@ routing and DNS (via systemd-resolved).
 
 ## Install
 
-**Arch Linux** (x86_64, aarch64):
+**Arch Linux** (x86_64, aarch64). The PKGBUILD builds two packages:
+
+| Package | What | Install when |
+|---|---|---|
+| `plasma-iwd-networkd` | the tray applet, enterprise helper | always; it installs alongside NetworkManager |
+| `plasma-iwd-networkd-nm-compat` | **replaces plasma-nm** (`provides=plasma-nm`, see below) | once NetworkManager is gone |
 
     curl -LO https://raw.githubusercontent.com/meehien/plasma-iwd-networkd/main/arch/PKGBUILD
-    makepkg -si
+    makepkg -si          # both packages; pacman offers to remove plasma-nm
+
+While still migrating (NetworkManager and plasma-nm still in use), install only the applet:
+
+    makepkg -s && sudo pacman -U plasma-iwd-networkd-0*.pkg.tar.zst
 
 **Other distributions:** you need Qt ≥ 6.6, KF6 (Kirigami, KI18n, KAuth), libplasma ≥ 6.0, extra-cmake-modules and polkit:
 
     cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF
     cmake --build build && sudo cmake --install build
+
+Add `-DBUILD_NM_COMPAT=ON` for the plasma-nm replacement module; it installs to the same path as plasma-nm's, so remove plasma-nm first.
+
+### Replacing plasma-nm
+
+`plasma-meta` and `plasma-welcome` depend on plasma-nm, so without a replacement it can't be removed. `plasma-iwd-networkd-nm-compat` provides the part of plasma-nm's QML API (`org.kde.plasma.networkmanagement`) that desktop packages actually use, with the same names, values, icons and wording, computed from iwd + systemd-networkd:
+
+- `NetworkStatus`: `connectivity` (NetworkManager's 0–4 scale), `activeConnections` ("Wi-Fi: Connected to eduroam", …), `networkCheckUrl`, `checkUnknownReason()`
+- `ConnectionIcon`: `connectionIcon`, `connectionTooltipIcon`, `connecting`, `connectivity` (adds `-limited` like plasma-nm)
+- `Enums`: plasma-nm's enumerations and values
+
+`connectivity` comes from a real check like NetworkManager's: an HTTP probe whenever the network changes and every 5 minutes. A 200 with the expected body means *full*, any other answer means *portal* (captive portal), and no answer means *limited*. The defaults are those of Arch's NetworkManager package. To change or disable them, use `~/.config/plasma-iwd-networkd.ini` or `/etc/xdg/plasma-iwd-networkd.ini`:
+
+    [Connectivity]
+    Enabled=true
+    Uri=http://ping.archlinux.org/nm-check.txt
+    Response=NetworkManager is online
+    Interval=300
+
+Not provided: NetworkManager's connection model, `Handler`, cellular, hotspot and the NetworkManager settings pages. Only plasma-nm's own applet and the **mobile and bigscreen shells** use those, and they can't work without NetworkManager (cellular in particular). The package therefore conflicts with `plasma-mobile` and `plasma-bigscreen`.
 
 Then right-click the system tray → Configure System Tray → Entries: set
 "Networks (iwd + networkd)" to *Always shown* and, if present, plasma-nm's "Networks" to *Disabled*.
@@ -72,12 +101,14 @@ For eduroam, your institution's settings are usually at <https://cat.eduroam.org
 | `src/` | C++ QML module `org.iwdnetworkd.backend` (QtDBus): `IwdManager`, `IwdAgent`, `NetworkModel`, `NetworkdManager`, `LinkModel` |
 | `src/enterpriseprofile.*` | 802.1X profile generation and validation (Qt Core only, shared with the helper) |
 | `src/helper/` | KAuth helper and polkit action for writing 802.1X profiles |
+| `src/nmcompat/` | `org.kde.plasma.networkmanagement` compatibility module (plasma-nm replacement) and the connectivity probe |
 | `package/` | Plasma applet `org.iwdnetworkd.applet` (QML) |
 | `tests/enterpriseprofiletest.cpp` | Profile generator and validation tests, including injection attempts |
 | `tests/backendtest.cpp` | Backend tests against a mock iwd, the **real** systemd-networkd, and the real KAuth helper via polkit |
 | `tests/mock_iwd.py` | iwd D-Bus mock (API of iwd 3.12, `doc/*-api.txt`): agent requests, 802.1X provisioning directory |
 | `tests/run-tests.sh` | Sets up system bus, networkd on dummy links, polkitd and the mock, then runs the tests as a `wheel` user |
 | `tests/uiharness.cpp`, `harness.qml` | Loads the real popup with the real backend, for click-through testing |
+| `tests/nmcompattest.cpp`, `http_check_server.py` | Compatibility module: decision logic against plasma-nm's rules, the probe (full/portal/limited), the QML types as plasma-welcome uses them |
 | `tests/netswitch-dryrun.sh` | Dry run of the migration script against fixture NetworkManager profiles |
 | `tests/Dockerfile` | Arch image with everything needed to build and test |
 
@@ -85,7 +116,7 @@ Run the tests in that container. It needs `NET_ADMIN` and `NET_BROADCAST` so the
 
     docker build -t plasma-iwd-networkd-dev tests/
     docker run -d --name iwdnet-dev --cap-add NET_ADMIN --cap-add NET_BROADCAST -v "$PWD:/src" plasma-iwd-networkd-dev sleep infinity
-    docker exec -u dev iwdnet-dev cmake -S /src -B /tmp/build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=ON
+    docker exec -u dev iwdnet-dev cmake -S /src -B /tmp/build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=ON -DBUILD_NM_COMPAT=ON
     docker exec -u dev iwdnet-dev cmake --build /tmp/build
     docker exec iwdnet-dev cmake --install /tmp/build
     docker exec iwdnet-dev /src/tests/run-tests.sh /tmp/build
