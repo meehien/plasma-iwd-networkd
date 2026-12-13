@@ -16,6 +16,7 @@ pkgdesc="Plasma 6 system tray applet for iwd (Wi-Fi, incl. WPA-Enterprise/eduroa
 arch=(x86_64 aarch64)
 url="https://github.com/meehien/plasma-iwd-networkd"
 license=(GPL-2.0-or-later)
+options=(!debug)
 makedepends=(git cmake extra-cmake-modules ninja qt6-base qt6-declarative libplasma kirigami ki18n kauth)
 source=("plasma-iwd-networkd::git+$url.git")
 sha256sums=('SKIP')
