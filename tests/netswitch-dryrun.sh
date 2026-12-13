@@ -60,7 +60,8 @@ exec /usr/bin/ln "$@"
 LN
 cat > "$STUB/networkctl" <<'NC'
 #!/bin/bash
-echo "           State: routable"
+# as on a host with Docker: the bridge is routable but unmanaged
+printf '  1 lo        loopback carrier    unmanaged\n  4 br-1234   bridge   routable   unmanaged\n136 wlan0     wlan     routable   configured\n'
 NC
 chmod +x "$STUB"/*
 export PATH="$STUB:$PATH"

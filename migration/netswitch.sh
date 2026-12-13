@@ -223,9 +223,13 @@ cmd__apply() {
     systemctl enable --now systemd-networkd.socket systemd-networkd.service 2>&1 | tee -a "$LOG" || log "apply: systemd-networkd failed"
     systemctl enable systemd-networkd-wait-online.service 2>&1 | tee -a "$LOG" || true
     local i
+    local links
     for i in $(seq 1 45); do
-        if networkctl status --no-pager 2>/dev/null | grep -qE 'State: routable'; then
-            log "apply: online after ${i}s: $(ip -br -4 addr show | awk '$1!="lo"{print $1" "$3}' | tr '\n' ' ')"
+        # Only links networkd configured itself count: Docker bridges are
+        # "routable" too, which made the overall state useless here.
+        links=$(networkctl list --no-legend --no-pager 2>/dev/null | awk '$4=="routable" && $5=="configured" {print $2}')
+        if [[ -n $links ]]; then
+            log "apply: online after ${i}s: $(for l in $links; do ip -br -4 addr show dev "$l" 2>/dev/null | awk '{print $1" "$3}'; done | tr '\n' ' ')"
             return 0
         fi
         sleep 1
