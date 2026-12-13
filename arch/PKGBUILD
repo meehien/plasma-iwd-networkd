@@ -1,0 +1,28 @@
+# Arch Linux package. On any Arch machine:
+#   curl -LO https://raw.githubusercontent.com/meehien/plasma-iwd-networkd/main/arch/PKGBUILD
+#   makepkg -si
+pkgname=plasma-iwd-networkd
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="Plasma 6 system tray applet for iwd (Wi-Fi, incl. WPA-Enterprise/eduroam) and systemd-networkd"
+arch=(x86_64 aarch64)
+url="https://github.com/meehien/plasma-iwd-networkd"
+license=(GPL-2.0-or-later)
+depends=(qt6-base qt6-declarative libplasma kirigami ki18n kauth polkit iwd systemd)
+makedepends=(git cmake extra-cmake-modules ninja)
+optdepends=('polkit-kde-agent: password dialog for saving enterprise networks and renewing DHCP leases')
+source=("git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+build() {
+    cmake -B build -S "$pkgname" -G Ninja \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_TESTING=OFF
+    cmake --build build
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install build
+    install -Dm644 "$pkgname/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

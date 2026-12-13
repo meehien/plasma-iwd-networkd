@@ -1,0 +1,10 @@
+[Domain]
+Name=iwd-networkd applet
+Icon=network-wireless
+URL=https://github.com/meehien/plasma-iwd-networkd
+
+[org.iwdnetworkd.provision.write]
+Name=Save an enterprise Wi-Fi network
+Description=Saving 802.1X (e.g. eduroam) Wi-Fi settings for iwd requires authentication
+Policy=auth_admin
+Persistence=session

@@ -1,0 +1,16 @@
+{
+    "KPlugin": {
+        "Id": "org.iwdnetworkd.applet",
+        "Name": "Networks (iwd + networkd)",
+        "Description": "Wi-Fi and network status for iwd and systemd-networkd",
+        "Icon": "network-wireless",
+        "Category": "Online Services",
+        "License": "GPL-2.0-or-later",
+        "Version": "0.2.0",
+        "Website": "https://github.com/meehien/plasma-iwd-networkd"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "Hardware"
+}

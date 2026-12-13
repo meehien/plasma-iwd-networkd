@@ -1,0 +1,7 @@
+/build/
+# makepkg run inside arch/
+/arch/src/
+/arch/pkg/
+/arch/plasma-iwd-networkd/
+*.pkg.tar.*
+__pycache__/

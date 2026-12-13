@@ -1,0 +1,19 @@
+# Physical Ethernet (en*), including USB adapters (enx*). Docker's veth*,
+# docker0 and br-* do not match, so networkd leaves them alone.
+[Match]
+Name=en*
+Type=ether
+
+[Link]
+# Usually unplugged on the laptop: don't make boot wait for it.
+RequiredForOnline=no
+
+[Network]
+DHCP=yes
+
+[DHCPv4]
+ClientIdentifier=mac
+RouteMetric=100
+
+[IPv6AcceptRA]
+RouteMetric=100

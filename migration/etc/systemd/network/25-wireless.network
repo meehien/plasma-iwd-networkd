@@ -1,0 +1,22 @@
+# Wi-Fi link brought up by iwd. netswitch.sh replaces the [Network]
+# addressing with a static setup if the NetworkManager profile was manual.
+[Match]
+Type=wlan
+WLANInterfaceType=station
+
+[Link]
+RequiredForOnline=routable
+
+[Network]
+DHCP=yes
+# Roaming between access points briefly drops carrier; keep addresses.
+IgnoreCarrierLoss=3s
+
+[DHCPv4]
+# Identify by MAC like NetworkManager's DHCP client (networkd defaults to a
+# DUID), so DHCP reservations and the current lease keep their address.
+ClientIdentifier=mac
+RouteMetric=600
+
+[IPv6AcceptRA]
+RouteMetric=600

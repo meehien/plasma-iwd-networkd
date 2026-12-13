@@ -1,0 +1,5 @@
+add_executable(iwdnetworkd_provision_helper provisionhelper.cpp)
+target_link_libraries(iwdnetworkd_provision_helper PRIVATE iwdprovisioning KF6::AuthCore)
+install(TARGETS iwdnetworkd_provision_helper DESTINATION ${KAUTH_HELPER_INSTALL_DIR})
+kauth_install_helper_files(iwdnetworkd_provision_helper org.iwdnetworkd.provision root)
+kauth_install_actions(org.iwdnetworkd.provision org.iwdnetworkd.provision.actions)
