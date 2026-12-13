@@ -39,7 +39,7 @@ Add `-DBUILD_NM_COMPAT=ON` for the plasma-nm replacement module; it installs to 
 
 ### Replacing plasma-nm
 
-`plasma-meta` and `plasma-welcome` depend on plasma-nm, so without a replacement it can't be removed. `plasma-iwd-networkd-nm-compat` provides the part of plasma-nm's QML API (`org.kde.plasma.networkmanagement`) that desktop packages actually use, with the same names, values, icons and wording, computed from iwd + systemd-networkd:
+`plasma-meta` and `plasma-welcome` depend on plasma-nm, so without a replacement it can't be removed. `plasma-iwd-networkd-nm-compat-git` provides the part of plasma-nm's QML API (`org.kde.plasma.networkmanagement`) that desktop packages actually use, with the same names, values, icons and wording, computed from iwd + systemd-networkd:
 
 - `NetworkStatus`: `connectivity` (NetworkManager's 0–4 scale), `activeConnections` ("Wi-Fi: Connected to eduroam", …), `networkCheckUrl`, `checkUnknownReason()`
 - `ConnectionIcon`: `connectionIcon`, `connectionTooltipIcon`, `connecting`, `connectivity` (adds `-limited` like plasma-nm)
