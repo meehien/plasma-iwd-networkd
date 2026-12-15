@@ -7,7 +7,8 @@ the equivalent of plasma-nm for machines that don't run NetworkManager.
 - Connect, disconnect, forget, auto-connect on/off, hidden networks, Wi-Fi on/off
 - Asks for passphrases inline (the applet registers as iwd's agent)
 - **WPA-Enterprise / eduroam:** PEAP and TTLS, CA certificate checking, server domain check, anonymous identity, and credentials either saved or asked at connect time
-- Shows systemd-networkd links: state, addresses, gateway, DNS, `.network` file. Renew a DHCP lease or reconfigure a link
+- Shows systemd-networkd links: state, addresses, gateway, DNS, search domains, NTP servers, `.network` file. Renew a DHCP lease or reconfigure a link
+- **IP settings** per Wi-Fi network and for wired: takes everything DHCP offers by default (DNS, search domains, NTP, MTU, host name, time zone, …); choose what to take, set a static address, add DNS/NTP servers and domains
 - Tray icon shows wired / Wi-Fi signal / connecting / off / offline
 
 networkd can't scan for or join Wi-Fi networks, so iwd handles that side
@@ -80,6 +81,33 @@ The anonymous (outer) identity defaults to `anonymous@<realm>` when the user nam
 For eduroam, your institution's settings are usually at <https://cat.eduroam.org>.
 "Forget network" removes the profile file (iwd deletes it).
 
+## IP settings
+
+By default every network takes everything its DHCP server and router
+advertisements offer: addresses, DNS servers (and encrypted-DNS discovery),
+search domains, NTP servers, routes and gateway, MTU, host name, time zone,
+SIP servers and the captive-portal URL. systemd-networkd's own defaults leave
+out search domains and the time zone; the shipped `.network` files turn them on.
+The details of a connection show what was received, including search domains
+and NTP servers.
+
+**IP settings…** on a Wi-Fi network (or on a wired link) changes this:
+
+- IPv4 automatic (DHCP) or manual (address/prefix and gateway); IPv6 on or off
+- which of the above to take from the network
+- DNS servers, search domains (`~domain` for routing-only), NTP servers and MTU of your own, added to the network's (or used alone, when that item is unticked)
+
+Saving writes a `.network` file through the same root helper as enterprise
+networks (polkit asks for the admin password once per session):
+`/etc/systemd/network/24-wireless-<network>.network`, matched on the SSID, or
+`19-wired.network` for all wired (`en*`) links. Both sort before the shipped
+defaults, so they win. The helper takes fields only, validates them, generates
+the file itself, reloads networkd and reconfigures the link if the network is
+in use. **Reset to defaults** removes the file.
+
+NTP servers from DHCP are used by `systemd-timesyncd` only; `netswitch.sh
+install` and `update-config` enable it unless chrony or ntpd is in use.
+
 ## Moving a machine from NetworkManager
 
 `migration/netswitch.sh` (run as root) switches NetworkManager + wpa_supplicant to iwd + systemd-networkd + systemd-resolved, with an automatic rollback:
@@ -89,6 +117,7 @@ For eduroam, your institution's settings are usually at <https://cat.eduroam.org
     sudo netswitch switch 10                  # switch; reverts to NetworkManager after 10 min unless...
     sudo netswitch confirm                    # ...you confirm
     sudo netswitch rollback                   # or go back any time
+    sudo migration/netswitch.sh update-config # later: install the current .network defaults and apply them
 
 - **What `install` writes:** the configs in `migration/etc/`. Wi-Fi is matched by type, wired by `en*` only (so Docker and VPN interfaces are left alone), networkd keeps other programs' routes, the DHCP client identifies by MAC address like NetworkManager does, iwd power save is off for iwlwifi, and wait-online uses `--any`.
 - **Profile conversion:** PSK and SAE profiles (passphrase or raw key), open and OWE ones, hidden and auto-connect flags, and static IPv4 (as a networkd file matched on the SSID). 802.1X profiles are skipped: set them up again in the applet.
@@ -100,13 +129,15 @@ For eduroam, your institution's settings are usually at <https://cat.eduroam.org
 |---|---|
 | `src/` | C++ QML module `org.iwdnetworkd.backend` (QtDBus): `IwdManager`, `IwdAgent`, `NetworkModel`, `NetworkdManager`, `LinkModel` |
 | `src/enterpriseprofile.*` | 802.1X profile generation and validation (Qt Core only, shared with the helper) |
-| `src/helper/` | KAuth helper and polkit action for writing 802.1X profiles |
+| `src/networkprofile.*` | IP settings: `.network` generation, reading and validation (shared with the helper) |
+| `src/helper/` | KAuth helper and polkit actions: 802.1X profiles, IP settings |
 | `src/nmcompat/` | `org.kde.plasma.networkmanagement` compatibility module (plasma-nm replacement) and the connectivity probe |
 | `package/` | Plasma applet `org.iwdnetworkd.applet` (QML) |
 | `tests/enterpriseprofiletest.cpp` | Profile generator and validation tests, including injection attempts |
+| `tests/networkprofiletest.cpp` | IP settings: generated files, reading back, validation and injection attempts |
 | `tests/backendtest.cpp` | Backend tests against a mock iwd, the **real** systemd-networkd, and the real KAuth helper via polkit |
 | `tests/mock_iwd.py` | iwd D-Bus mock (API of iwd 3.12, `doc/*-api.txt`): agent requests, 802.1X provisioning directory |
-| `tests/run-tests.sh` | Sets up system bus, networkd on dummy links, polkitd and the mock, then runs the tests as a `wheel` user |
+| `tests/run-tests.sh` | Sets up system bus, networkd on dummy links, a DHCP server (dnsmasq) on a veth pair, polkitd and the mock, then runs the tests as a `wheel` user |
 | `tests/uiharness.cpp`, `harness.qml` | Loads the real popup with the real backend, for click-through testing |
 | `tests/nmcompattest.cpp`, `http_check_server.py` | Compatibility module: decision logic against plasma-nm's rules, the probe (full/portal/limited), the QML types as plasma-welcome uses them |
 | `tests/netswitch-dryrun.sh` | Dry run of the migration script against fixture NetworkManager profiles |

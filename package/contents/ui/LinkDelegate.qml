@@ -24,6 +24,13 @@ PlasmaExtras.ExpandableListItem {
     required property string ssid
     required property string hwAddress
     required property bool wireless
+    required property var domains
+    required property var ntp
+
+    // IP settings exist for physical Ethernet and for the Wi-Fi network in use.
+    readonly property bool editable: adminState !== "unmanaged"
+        && ((linkType === "ether" && kind === "") || (wireless && ssid !== ""))
+    property bool showIpForm: false
 
     readonly property bool up: operState === "routable" || operState === "degraded" || operState === "carrier"
 
@@ -67,6 +74,15 @@ PlasmaExtras.ExpandableListItem {
 
     contextualActions: [
         QQC2.Action {
+            text: i18n("IP settings…")
+            icon.name: "preferences-system-network"
+            enabled: link.editable
+            onTriggered: {
+                link.showIpForm = true;
+                link.expand();
+            }
+        },
+        QQC2.Action {
             text: i18n("Renew DHCP lease")
             icon.name: "view-refresh"
             enabled: link.adminState !== "unmanaged"
@@ -81,17 +97,35 @@ PlasmaExtras.ExpandableListItem {
     ]
 
     customExpandedViewContent: Component {
-        DetailsGrid {
-            rows: [
-                [i18n("State:"), i18n("%1 (%2)", link.operState, link.adminState)],
-                [i18n("Online:"), link.onlineState],
-                [i18n("Type:"), link.kind !== "" ? i18n("%1 (%2)", link.linkType, link.kind) : link.linkType],
-                [i18n("MAC:"), link.hwAddress],
-                [i18n("Addresses:"), link.addresses.join("\n")],
-                [i18n("Gateway:"), link.gateways.join(", ")],
-                [i18n("DNS:"), link.dns.join(", ")],
-                [i18n(".network:"), link.networkFile],
-            ]
+        ColumnLayout {
+            Loader {
+                Layout.fillWidth: true
+                active: link.showIpForm
+                visible: active
+                sourceComponent: IpSettingsForm {
+                    networkd: link.networkd
+                    target: link.wireless ? "wifi" : "wired"
+                    ssid: link.wireless ? link.ssid : ""
+                    ifname: link.name
+                    onFinished: link.showIpForm = false
+                }
+            }
+            DetailsGrid {
+                Layout.fillWidth: true
+                visible: !link.showIpForm
+                rows: [
+                    [i18n("State:"), i18n("%1 (%2)", link.operState, link.adminState)],
+                    [i18n("Online:"), link.onlineState],
+                    [i18n("Type:"), link.kind !== "" ? i18n("%1 (%2)", link.linkType, link.kind) : link.linkType],
+                    [i18n("MAC:"), link.hwAddress],
+                    [i18n("Addresses:"), link.addresses.join("\n")],
+                    [i18n("Gateway:"), link.gateways.join(", ")],
+                    [i18n("DNS:"), link.dns.join(", ")],
+                    [i18n("Search domains:"), link.domains.join(", ")],
+                    [i18n("NTP:"), link.ntp.join(", ")],
+                    [i18n(".network:"), link.networkFile],
+                ]
+            }
         }
     }
 }

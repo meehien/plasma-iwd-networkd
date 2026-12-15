@@ -9,6 +9,13 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QDir>
+#include <QFile>
+
+#include <KAuth/Action>
+#include <KAuth/ExecuteJob>
+
+#include "networkprofile.h"
 
 namespace
 {
@@ -185,6 +192,25 @@ QList<LinkItem> NetworkdManager::parseDescribe(const QByteArray &json, bool incl
             if (!s.isEmpty())
                 l.dns << s;
         }
+        for (const QJsonValue &d : o.value(QStringLiteral("SearchDomains")).toArray()) {
+            const QString s = d.toObject().value(QStringLiteral("Domain")).toString();
+            if (!s.isEmpty() && !l.domains.contains(s))
+                l.domains << s;
+        }
+        for (const QJsonValue &d : o.value(QStringLiteral("RouteDomains")).toArray()) {
+            const QString s = d.toObject().value(QStringLiteral("Domain")).toString();
+            if (!s.isEmpty() && !l.domains.contains(QLatin1Char('~') + s))
+                l.domains << QLatin1Char('~') + s;
+        }
+        // NTP servers are names ("Server") or addresses.
+        for (const QJsonValue &n : o.value(QStringLiteral("NTP")).toArray()) {
+            const QJsonObject no = n.toObject();
+            QString s = no.value(QStringLiteral("Server")).toString();
+            if (s.isEmpty())
+                s = addressString(no, QStringLiteral("Address"));
+            if (!s.isEmpty() && !l.ntp.contains(s))
+                l.ntp << s;
+        }
         out << l;
     }
     return out;
@@ -230,6 +256,8 @@ QVariantMap NetworkdManager::linkFor(const QString &ifname) const
                 {QStringLiteral("addresses"), l.addresses},
                 {QStringLiteral("gateways"), l.gateways},
                 {QStringLiteral("dns"), l.dns},
+                {QStringLiteral("domains"), l.domains},
+                {QStringLiteral("ntp"), l.ntp},
                 {QStringLiteral("networkFile"), l.networkFile},
             };
         }
@@ -279,4 +307,90 @@ void NetworkdManager::setError(const QString &error)
 void NetworkdManager::clearError()
 {
     setError(QString());
+}
+
+QString NetworkdManager::networkDir()
+{
+    const QString dir = qEnvironmentVariable("IWDNETWORKD_NETWORK_DIR");
+    return dir.isEmpty() ? QStringLiteral("/etc/systemd/network") : dir;
+}
+
+QVariantMap NetworkdManager::ipSettings(const QString &target, const QString &ssid) const
+{
+    NetworkProfile wanted;
+    wanted.target = target;
+    wanted.ssid = ssid;
+    // The applet's own file, else the shipped defaults (all world-readable).
+    const QDir dir(networkDir());
+    const QString own = dir.filePath(wanted.fileName());
+    const QString fallback = dir.filePath(NetworkProfile::defaultsFileName(target));
+    const bool custom = QFile::exists(own);
+    QFile f(custom ? own : fallback);
+    NetworkProfile p = wanted;
+    if (f.open(QIODevice::ReadOnly))
+        p = NetworkProfile::fromNetworkFile(f.readAll(), target, ssid);
+    QVariantMap m = p.toVariantMap();
+    m.insert(QStringLiteral("custom"), custom);
+    m.insert(QStringLiteral("file"), f.exists() ? f.fileName() : QString());
+    m.insert(QStringLiteral("ownFile"), own);
+    return m;
+}
+
+QString NetworkdManager::validateIpSettings(const QVariantMap &settings) const
+{
+    return NetworkProfile::fromVariantMap(settings).validate();
+}
+
+void NetworkdManager::saveIpSettings(const QVariantMap &settings, const QString &ifname)
+{
+    const NetworkProfile p = NetworkProfile::fromVariantMap(settings);
+    if (const QString err = p.validate(); !err.isEmpty()) {
+        setError(err);
+        Q_EMIT ipSettingsDone(false);
+        return;
+    }
+    QVariantMap args = p.toVariantMap();
+    args.insert(QStringLiteral("ifname"), ifname);
+    runHelper(QStringLiteral("writenetwork"), args);
+}
+
+void NetworkdManager::resetIpSettings(const QString &target, const QString &ssid, const QString &ifname)
+{
+    runHelper(QStringLiteral("resetnetwork"),
+              {{QStringLiteral("target"), target}, {QStringLiteral("ssid"), ssid}, {QStringLiteral("ifname"), ifname}});
+}
+
+void NetworkdManager::runHelper(const QString &name, const QVariantMap &args)
+{
+    if (m_savingSettings)
+        return;
+    clearError();
+    m_savingSettings = true;
+    Q_EMIT savingSettingsChanged();
+
+    KAuth::Action action(QStringLiteral("org.iwdnetworkd.provision.") + name);
+    action.setHelperId(QStringLiteral("org.iwdnetworkd.provision"));
+    action.setArguments(args);
+    action.setTimeout(120 * 1000); // includes the time spent in the password dialog
+    KAuth::ExecuteJob *job = action.execute();
+    connect(job, &KJob::result, this, [this, job] {
+        m_savingSettings = false;
+        Q_EMIT savingSettingsChanged();
+        bool ok = false;
+        if (job->error() == KAuth::ActionReply::UserCancelledError) {
+            // nothing to report
+        } else if (job->error() == KAuth::ActionReply::AuthorizationDeniedError) {
+            setError(QStringLiteral("Not authorized to change IP settings."));
+        } else if (job->error()) {
+            setError(job->errorText().isEmpty() ? job->errorString() : job->errorText());
+        } else {
+            ok = true;
+            const QString warning = job->data().value(QStringLiteral("warning")).toString();
+            if (!warning.isEmpty())
+                setError(warning);
+        }
+        Q_EMIT ipSettingsDone(ok);
+        refresh();
+    });
+    job->start();
 }

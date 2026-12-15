@@ -13,6 +13,8 @@ struct LinkItem {
     QStringList addresses; // "192.0.2.10/24 (DHCPv4)"
     QStringList gateways;
     QStringList dns;
+    QStringList domains; // search and routing domains in use
+    QStringList ntp; // NTP servers networkd hands to timesyncd
     QString networkFile;
     QString ssid;
     QString hwAddress;
@@ -40,6 +42,8 @@ public:
         SsidRole,
         HwAddressRole,
         WirelessRole,
+        DomainsRole,
+        NtpRole,
     };
     Q_ENUM(Roles)
 

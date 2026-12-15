@@ -1,5 +1,7 @@
-# Wi-Fi link brought up by iwd. netswitch.sh replaces the [Network]
-# addressing with a static setup if the NetworkManager profile was manual.
+# Wi-Fi link brought up by iwd. The applet's "IP settings…" writes
+# 24-wireless-<network>.network files (matched on the SSID), which take
+# precedence for that network; so does a static setup netswitch.sh converted
+# from NetworkManager.
 [Match]
 Type=wlan
 WLANInterfaceType=station
@@ -12,11 +14,41 @@ DHCP=yes
 # Roaming between access points briefly drops carrier; keep addresses.
 IgnoreCarrierLoss=3s
 
+# Take everything the network offers (networkd's defaults leave out search
+# domains and the time zone).
 [DHCPv4]
 # Identify by MAC like NetworkManager's DHCP client (networkd defaults to a
 # DUID), so DHCP reservations and the current lease keep their address.
 ClientIdentifier=mac
 RouteMetric=600
+UseDNS=yes
+UseDNR=yes
+UseDomains=yes
+UseNTP=yes
+UseRoutes=yes
+UseGateway=yes
+UseMTU=yes
+UseHostname=yes
+UseTimezone=yes
+UseSIP=yes
+UseCaptivePortal=yes
+
+[DHCPv6]
+RouteMetric=600
+UseDNS=yes
+UseDNR=yes
+UseDomains=yes
+UseNTP=yes
+UseHostname=yes
+UseSIP=yes
+UseCaptivePortal=yes
 
 [IPv6AcceptRA]
 RouteMetric=600
+UseDNS=yes
+UseDNR=yes
+UseDomains=yes
+UseGateway=yes
+UseRoutePrefix=yes
+UseMTU=yes
+UseCaptivePortal=yes

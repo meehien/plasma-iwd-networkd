@@ -40,6 +40,10 @@ QVariant LinkModel::data(const QModelIndex &index, int role) const
         return l.hwAddress;
     case WirelessRole:
         return l.type == QLatin1String("wlan");
+    case DomainsRole:
+        return l.domains;
+    case NtpRole:
+        return l.ntp;
     }
     return {};
 }
@@ -61,6 +65,8 @@ QHash<int, QByteArray> LinkModel::roleNames() const
         {SsidRole, "ssid"},
         {HwAddressRole, "hwAddress"},
         {WirelessRole, "wireless"},
+        {DomainsRole, "domains"},
+        {NtpRole, "ntp"},
     };
 }
 

@@ -31,6 +31,7 @@ PlasmaExtras.ExpandableListItem {
     readonly property bool enterprise: securityType === "8021x"
     readonly property bool saving: iwd.provisioningPath === path
     property bool showEnterpriseForm: false
+    property bool showIpForm: false
 
     readonly property string securityText: {
         switch (securityType) {
@@ -108,6 +109,11 @@ PlasmaExtras.ExpandableListItem {
             icon.name: "configure"
             enabled: wifi.enterprise && !wifi.saving
             onTriggered: wifi.openEnterpriseForm()
+        },
+        QQC2.Action {
+            text: i18n("IP settings…")
+            icon.name: "preferences-system-network"
+            onTriggered: wifi.openIpForm()
         },
         QQC2.Action {
             text: i18n("Forget network")
@@ -224,9 +230,22 @@ PlasmaExtras.ExpandableListItem {
                 }
             }
 
+            Loader {
+                Layout.fillWidth: true
+                active: wifi.showIpForm && !wifi.showEnterpriseForm
+                visible: active
+                sourceComponent: IpSettingsForm {
+                    networkd: wifi.networkd
+                    target: "wifi"
+                    ssid: wifi.name
+                    ifname: wifi.connected ? wifi.iwd.interfaceName : ""
+                    onFinished: wifi.showIpForm = false
+                }
+            }
+
             DetailsGrid {
                 Layout.fillWidth: true
-                visible: !wifi.showEnterpriseForm
+                visible: !wifi.showEnterpriseForm && !wifi.showIpForm
                 rows: [
                     [i18n("Security:"), wifi.securityText],
                     [i18n("Signal:"), i18n("%1 dBm (%2%)", wifi.signalDbm, wifi.strength)],
@@ -234,13 +253,22 @@ PlasmaExtras.ExpandableListItem {
                     [i18n("Addresses:"), (wifi.ipInfo.addresses || []).join("\n")],
                     [i18n("Gateway:"), (wifi.ipInfo.gateways || []).join(", ")],
                     [i18n("DNS:"), (wifi.ipInfo.dns || []).join(", ")],
+                    [i18n("Search domains:"), (wifi.ipInfo.domains || []).join(", ")],
+                    [i18n("NTP:"), (wifi.ipInfo.ntp || []).join(", ")],
                 ]
             }
         }
     }
 
     function openEnterpriseForm() {
+        showIpForm = false;
         showEnterpriseForm = true;
+        expand();
+    }
+
+    function openIpForm() {
+        showEnterpriseForm = false;
+        showIpForm = true;
         expand();
     }
 
@@ -254,6 +282,7 @@ PlasmaExtras.ExpandableListItem {
     onAskingPassphraseChanged: {
         if (askingPassphrase) {
             showEnterpriseForm = false;
+            showIpForm = false;
             expand();
             // The fields may only exist once the expanded view is loaded.
             Qt.callLater(() => wifi.customExpandedViewContentItem?.focusPrompt());

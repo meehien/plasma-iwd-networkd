@@ -1,8 +1,8 @@
 # Qt Core only: shared with the root helper.
-add_library(iwdprovisioning STATIC enterpriseprofile.cpp enterpriseprofile.h)
+add_library(iwdprovisioning STATIC enterpriseprofile.cpp enterpriseprofile.h networkprofile.cpp networkprofile.h)
 set_target_properties(iwdprovisioning PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(iwdprovisioning PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(iwdprovisioning PUBLIC Qt6::Core)
+target_link_libraries(iwdprovisioning PUBLIC Qt6::Core Qt6::Network)
 
 set(backend_SRCS
     dbustypes.h

@@ -20,3 +20,8 @@ if(BUILD_NM_COMPAT)
     target_compile_definitions(nmcompattest PRIVATE TRANSLATION_DOMAIN="plasma-iwd-networkd")
     add_test(NAME nmcompattest COMMAND nmcompattest)
 endif()
+
+add_executable(networkprofiletest networkprofiletest.cpp)
+target_compile_definitions(networkprofiletest PRIVATE MIGRATION_DIR="${CMAKE_SOURCE_DIR}/migration")
+target_link_libraries(networkprofiletest PRIVATE iwdprovisioning Qt6::Test)
+add_test(NAME networkprofiletest COMMAND networkprofiletest)

@@ -1,5 +1,6 @@
 # Physical Ethernet (en*), including USB adapters (enx*). Docker's veth*,
 # docker0 and br-* do not match, so networkd leaves them alone.
+# The applet's "IP settings…" writes 19-wired.network, which takes precedence.
 [Match]
 Name=en*
 Type=ether
@@ -11,9 +12,39 @@ RequiredForOnline=no
 [Network]
 DHCP=yes
 
+# Take everything the network offers (networkd's defaults leave out search
+# domains and the time zone).
 [DHCPv4]
 ClientIdentifier=mac
 RouteMetric=100
+UseDNS=yes
+UseDNR=yes
+UseDomains=yes
+UseNTP=yes
+UseRoutes=yes
+UseGateway=yes
+UseMTU=yes
+UseHostname=yes
+UseTimezone=yes
+UseSIP=yes
+UseCaptivePortal=yes
+
+[DHCPv6]
+RouteMetric=100
+UseDNS=yes
+UseDNR=yes
+UseDomains=yes
+UseNTP=yes
+UseHostname=yes
+UseSIP=yes
+UseCaptivePortal=yes
 
 [IPv6AcceptRA]
 RouteMetric=100
+UseDNS=yes
+UseDNR=yes
+UseDomains=yes
+UseGateway=yes
+UseRoutePrefix=yes
+UseMTU=yes
+UseCaptivePortal=yes

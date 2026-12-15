@@ -8,3 +8,15 @@ Name=Save an enterprise Wi-Fi network
 Description=Saving 802.1X (e.g. eduroam) Wi-Fi settings for iwd requires authentication
 Policy=auth_admin
 Persistence=session
+
+[org.iwdnetworkd.provision.writenetwork]
+Name=Save IP settings
+Description=Changing a network's IP settings (systemd-networkd) requires authentication
+Policy=auth_admin
+Persistence=session
+
+[org.iwdnetworkd.provision.resetnetwork]
+Name=Reset IP settings
+Description=Resetting a network's IP settings (systemd-networkd) requires authentication
+Policy=auth_admin
+Persistence=session

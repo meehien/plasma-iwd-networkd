@@ -5,12 +5,15 @@
 #include <QProcess>
 #include <KAuth/Action>
 #include <KAuth/ExecuteJob>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSignalSpy>
 #include <QTest>
 
 #include "iwdmanager.h"
 #include "networkdmanager.h"
+#include "networkprofile.h"
 
 using namespace Qt::StringLiterals;
 
@@ -413,6 +416,104 @@ private Q_SLOTS:
         nd->renew(nd->linkFor(u"dummy0"_s).value(u"ifindex"_s).toInt());
         QTRY_VERIFY_WITH_TIMEOUT(!nd->lastError().isEmpty(), 10000);
         qInfo() << "renew error:" << nd->lastError();
+    }
+
+    // ---- IP settings (KAuth helper writes /etc/systemd/network) ----------
+
+    bool saveAndWait(const QVariantMap &settings, const QString &ifname)
+    {
+        QSignalSpy done(nd, &NetworkdManager::ipSettingsDone);
+        nd->saveIpSettings(settings, ifname);
+        return done.wait(30000) && done.first().first().toBool();
+    }
+
+    void ipSettingsWifiSaveAndReset()
+    {
+        nd->clearError();
+        const QString ssid = u"Café 6G"_s;
+        QVariantMap m = nd->ipSettings(u"wifi"_s, ssid);
+        QCOMPARE(m.value(u"custom"_s).toBool(), false);
+        m[u"ipv4"_s] = u"dhcp"_s;
+        m[u"domains"_s] = u"corp.example ~internal"_s; // typed text, as from the form
+        m[u"ntp"_s] = u"time.example.org"_s;
+        m[u"useTimezone"_s] = false;
+        QVERIFY2(saveAndWait(m, QString()), qPrintable(nd->lastError()));
+
+        NetworkProfile p;
+        p.ssid = ssid;
+        QFile f(u"/etc/systemd/network/"_s + p.fileName());
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray text = f.readAll();
+        QVERIFY(text.contains("SSID=Café?6G"));
+        QVERIFY(text.contains("Domains=corp.example ~internal"));
+        QVERIFY(text.contains("UseTimezone=no"));
+        QCOMPARE(QFileInfo(f).permissions() & QFileDevice::ReadOther, QFileDevice::ReadOther);
+
+        const QVariantMap back = nd->ipSettings(u"wifi"_s, ssid);
+        QVERIFY(back.value(u"custom"_s).toBool());
+        QCOMPARE(back.value(u"domains"_s).toStringList(), QStringList({u"corp.example"_s, u"~internal"_s}));
+        QCOMPARE(back.value(u"ntp"_s).toStringList(), QStringList{u"time.example.org"_s});
+
+        QSignalSpy done(nd, &NetworkdManager::ipSettingsDone);
+        nd->resetIpSettings(u"wifi"_s, ssid, QString());
+        QVERIFY(done.wait(30000) && done.first().first().toBool());
+        QVERIFY(!QFile::exists(f.fileName()));
+        QVERIFY(!nd->ipSettings(u"wifi"_s, ssid).value(u"custom"_s).toBool());
+    }
+
+    void ipSettingsInvalidRejectedByHelper()
+    {
+        // The helper validates on its own: a caller bypassing the applet cannot
+        // smuggle lines or paths into /etc/systemd/network.
+        for (const QVariantMap &bad : {
+                 QVariantMap{{u"target"_s, u"wifi"_s}, {u"ssid"_s, u"x"_s}, {u"dns"_s, QStringList{u"1.1.1.1\n[Match]"_s}}},
+                 QVariantMap{{u"target"_s, u"wifi"_s}, {u"ssid"_s, u"x"_s}, {u"ifname"_s, u"wlan0; reboot"_s}},
+                 QVariantMap{{u"target"_s, u"../../etc"_s}},
+             }) {
+            KAuth::Action action(u"org.iwdnetworkd.provision.writenetwork"_s);
+            action.setHelperId(u"org.iwdnetworkd.provision"_s);
+            action.setArguments(bad);
+            KAuth::ExecuteJob *job = action.execute();
+            QVERIFY(!job->exec());
+            qInfo() << "helper refused:" << job->errorText();
+        }
+        QVERIFY(QDir(u"/etc/systemd/network"_s).entryList({u"24-wireless-*"_s}).isEmpty());
+    }
+
+    void ipSettingsWiredDhcpEndToEnd()
+    {
+        // run-tests.sh: veth entest0 <-> dhcpsrv0, where networkd's DHCP server
+        // sends DNS 10.88.0.53, NTP 10.88.0.123 and domain corp.example.
+        // Without our file entest0 matches nothing; saving the defaults for
+        // "wired" (Name=en*) must bring it up with everything the server sent.
+        QVariantMap m = nd->ipSettings(u"wired"_s, QString());
+        QVERIFY(m.value(u"useDomains"_s).toBool() && m.value(u"useNtp"_s).toBool());
+        QVERIFY2(saveAndWait(m, u"entest0"_s), qPrintable(nd->lastError()));
+        QVERIFY(QFile::exists(u"/etc/systemd/network/19-wired.network"_s));
+        QTRY_VERIFY_WITH_TIMEOUT(nd->linkFor(u"entest0"_s).value(u"domains"_s).toStringList().contains(u"corp.example"_s), 30000);
+        const QVariantMap l = nd->linkFor(u"entest0"_s);
+        qInfo() << "entest0:" << l;
+        QVERIFY(l.value(u"ntp"_s).toStringList().contains(u"10.88.0.123"_s));
+        QVERIFY(l.value(u"dns"_s).toStringList().contains(u"10.88.0.53"_s));
+        QVERIFY(l.value(u"addresses"_s).toStringList().value(0).startsWith(u"10.88.0."_s));
+        QCOMPARE(l.value(u"networkFile"_s).toString(), u"/etc/systemd/network/19-wired.network"_s);
+
+        // Without search domains from DHCP.
+        m[u"useDomains"_s] = false;
+        QVERIFY2(saveAndWait(m, u"entest0"_s), qPrintable(nd->lastError()));
+        // Reconfiguring drops the lease first: wait for the new one.
+        auto renewed = [this] {
+            const QVariantMap l = nd->linkFor(u"entest0"_s);
+            return l.value(u"ntp"_s).toStringList().contains(u"10.88.0.123"_s)
+                && l.value(u"dns"_s).toStringList().contains(u"10.88.0.53"_s)
+                && !l.value(u"domains"_s).toStringList().contains(u"corp.example"_s);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(renewed(), 30000);
+
+        QSignalSpy done(nd, &NetworkdManager::ipSettingsDone);
+        nd->resetIpSettings(u"wired"_s, QString(), u"entest0"_s);
+        QVERIFY(done.wait(30000) && done.first().first().toBool());
+        QVERIFY(!QFile::exists(u"/etc/systemd/network/19-wired.network"_s));
     }
 };
 

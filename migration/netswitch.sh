@@ -11,6 +11,8 @@
 #   sudo ./netswitch.sh confirm          keep the new setup (cancel rollback)
 #   sudo ./netswitch.sh rollback         back to NetworkManager now
 #   sudo ./netswitch.sh status
+#   sudo ./netswitch.sh update-config    after switching: install the current
+#                                        .network defaults and apply them
 #
 # "switch" does its work in a transient systemd unit, so it survives the SSH
 # session dropping when Wi-Fi reconnects. Secrets are never printed.
@@ -180,6 +182,7 @@ cmd_install() {
     install -D -m 755 "$(readlink -f "$0")" "$SELF"
     convert_profiles
     systemctl daemon-reload
+    ensure_ntp
     log "install done; nothing is switched yet. Next: sudo netswitch switch"
 }
 
@@ -266,6 +269,36 @@ cmd_rollback() {
     log "rollback: done (iwd/networkd configs left in place, inactive)"
 }
 
+# networkd hands DHCP-provided NTP servers to systemd-timesyncd only. Enable
+# it unless another NTP daemon is in charge.
+ensure_ntp() {
+    local d
+    for d in chronyd.service ntpd.service openntpd.service; do
+        if systemctl is-enabled --quiet "$d" 2>/dev/null; then
+            log "ntp: $d is enabled; DHCP NTP servers are only used by systemd-timesyncd"
+            return 0
+        fi
+    done
+    if ! systemctl is-enabled --quiet systemd-timesyncd.service 2>/dev/null; then
+        systemctl enable --now systemd-timesyncd.service 2>&1 | tee -a "$LOG" || log "ntp: could not enable systemd-timesyncd"
+        log "ntp: enabled systemd-timesyncd (uses the NTP servers from DHCP)"
+    fi
+}
+
+cmd_update_config() { # refresh the shipped .network defaults on a switched machine
+    need_root
+    put "$HERE/etc/systemd/network/20-wired.network" /etc/systemd/network/20-wired.network 644
+    put "$HERE/etc/systemd/network/25-wireless.network" /etc/systemd/network/25-wireless.network 644
+    ensure_ntp
+    if systemctl is-active --quiet systemd-networkd.service; then
+        networkctl reload && log "update-config: networkd reloaded"
+        local l
+        for l in $(networkctl list --no-legend --no-pager 2>/dev/null | awk '$3=="wlan" || ($3=="ether" && $2 ~ /^en/) {print $2}'); do
+            networkctl reconfigure "$l" && log "update-config: reconfigured $l"
+        done
+    fi
+}
+
 cmd_status() {
     for s in "${OLD_UNITS[@]}" "${NEW_UNITS[@]}"; do
         printf '%-40s %s / %s\n' "$s" "$(systemctl is-enabled "$s" 2>/dev/null || true)" "$(systemctl is-active "$s" 2>/dev/null || true)"
@@ -285,5 +318,6 @@ case ${1:-} in
     confirm) cmd_confirm ;;
     rollback) cmd_rollback ;;
     status) cmd_status ;;
-    *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+    update-config) cmd_update_config ;;
+    *) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
